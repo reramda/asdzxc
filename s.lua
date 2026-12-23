@@ -66870,8 +66870,7 @@ more accurate dodging]],
 				end, "vars", "walkdynamic")
 				  Movement.AddSwitch("Anti-Glide", function(n)
     end, "vars", "antiglide")
-
-       local UIS = game:GetService("UserInputService")
+    local UIS = game:GetService("UserInputService")
     local MoveKeys = {
         Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
         Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right
@@ -66884,17 +66883,35 @@ more accurate dodging]],
         return false
     end
 
+    local isJumping = false
+    UIS.JumpRequest:Connect(function()
+        isJumping = true
+        task.delay(0.35, function()
+            isJumping = false
+        end)
+    end)
+
     game:GetService("RunService").Heartbeat:Connect(function()
-        if cfg and cfg.vars and cfg.vars.antiglide and not IsMoving() then
+        if cfg and cfg.vars and cfg.vars.antiglide then
             local char = game:GetService("Players").LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if hrp and hum and hum.FloorMaterial ~= Enum.Material.Air then
-                local vel = hrp.AssemblyLinearVelocity
-                hrp.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0)
+            if hrp and hum then
+                -- Повышаем сцепление с полом, чтобы убрать ледяное скольжение при ходьбе
+                if hrp.CustomPhysicalProperties == nil or hrp.CustomPhysicalProperties.Friction < 2 then
+                    hrp.CustomPhysicalProperties = PhysicalProperties.new(0.7, 2.0, 0, 100, 1)
+                end
+
+                if not IsMoving() then
+                    local vel = hrp.AssemblyLinearVelocity
+                    -- Если не нажата кнопка прыжка, мгновенно гасим горизонтальное скольжение и прижимаем к земле
+                    local downVel = (not isJumping and hum.FloorMaterial ~= Enum.Material.Air) and -5 or vel.Y
+                    hrp.AssemblyLinearVelocity = Vector3.new(0, downVel, 0)
+                end
             end
         end
     end)
+
   Movement.AddButton("Open Hive Cloner", function()
         loadstring(game:HttpGet("https://raw.githubusercontent.com/reramda/hive/refs/heads/main/hive.lua"))()
     end)
