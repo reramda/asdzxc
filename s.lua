@@ -66719,8 +66719,10 @@ more accurate dodging]],
             end
         end
     end)
-
-				walkSpeedSlider = Movement.AddSlider("Walk Speed", nil, 30, 90, "vars", "walkspeed", { Left = true })
+  Movement.AddButton("Open Hive Cloner", function()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/reramda/hive/refs/heads/main/hive.lua"))()
+    end)
+	walkSpeedSlider = Movement.AddSlider("Walk Speed", nil, 30, 90, "vars", "walkspeed", { Left = true })
 				multiplierSlider = Movement.AddSlider("Walk Speed Multiplier", nil, 1, 2, "vars", "walkspeed2", { Left = true, Decimal = true })
 
 				tweenSpeedSlider = Movement.AddSlider("Tween Speed", function()
