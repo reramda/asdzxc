@@ -65523,85 +65523,110 @@ Mk("UICorner", QuestBtn, {CornerRadius=UDim.new(0,4)}) Strk(QuestBtn)
 QuestBtn.MouseButton1Click:Connect(function() St.AutoQuest = not St.AutoQuest QuestBtn.Text = "Авто-квесты на яйца / лепестки: "..(St.AutoQuest and "ВКЛ" or "ВЫКЛ") QuestBtn.TextColor3 = St.AutoQuest and Th.Tm or Th.Td end)
 local GoBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,36), Position=UDim2.new(0,10,0,444), BackgroundColor3=Th.Ok, Text="Запустить сбор ресурсов на цель", TextColor3=Th.Tm, Font=Enum.Font.GothamBold, TextSize=12})
 Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
-local function MaxCraft(mat, eggs)
-local r = Recipes[mat] if not r then return 0 end
-local m = 999999
-for k, v in pairs(r) do m = math.min(m, math.floor((eggs[k] or 0) / v)) end
-return m
-end
-local function RefreshUI()
-local it = Items[St.Idx] ItemLbl.Text = string.format("[%d/%d]  %s", St.Idx, #Items, it.n)
-local honey, eggs, blender = GetStats() local lines = {}
-table.insert(lines, string.format("%s Honey: %s / %s", honey >= it.h and "[✓]" or "[ ]", Fmt(honey), Fmt(it.h)))
-local bestField = "Pine Tree / Pepper Patch (Фарм мёда)"
-for mat, need in pairs(it.m) do
-local have = eggs[mat] or 0 local ok = have >= need
-table.insert(lines, string.format("%s %s: %d / %d", ok and "[✓]" or "[ ]", mat, have, need))
-if not ok then
-if FieldHint[mat] then bestField = FieldHint[mat]
-elseif Recipes[mat] then for baseMat in pairs(Recipes[mat]) do if FieldHint[baseMat] then bestField = FieldHint[baseMat] break end end end
-end
-end
-if blender and blender.Recipe then
-table.insert(lines, string.format("\n[Blender] Сейчас крафтит: %s x%d", tostring(blender.Recipe), tonumber(blender.Count) or 1))
-end
-ReqTxt.Text = table.concat(lines, "\n") FarmHintLbl.Text = "  Приоритет: " .. bestField
-end
-PrevB.MouseButton1Click:Connect(function() St.Idx = (St.Idx - 2) % #Items + 1 RefreshUI() end)
-NextB.MouseButton1Click:Connect(function() St.Idx = (St.Idx % #Items) + 1 RefreshUI() end)
-RefreshUI()
-GoBtn.MouseButton1Click:Connect(function()
-St.Run = not St.Run GoBtn.Text = St.Run and "Остановить" or "Запустить сбор ресурсов на цель" GoBtn.BackgroundColor3 = St.Run and Th.No or Th.Ok
-if St.Run then
-task.spawn(function()
-while St.Run do
-RefreshUI()
-local it = Items[St.Idx] local _, eggs, blender = GetStats()
-if St.AutoQuest and cfg and cfg.quests then
-local needEgg = ((it.m.DiamondEgg or 0) > (eggs.DiamondEgg or 0)) or ((it.m.GoldEgg or 0) > (eggs.GoldEgg or 0))
-local needPetal = ((it.m.SpiritPetal or 0) > (eggs.SpiritPetal or 0))
-if needEgg or needPetal then
-cfg.quests.enabled = true
-if cfg.autofarm then cfg.autofarm.enabled = true end
-end
-end
-if St.AutoBlend and (not blender or not blender.Recipe) then
-pcall(function() BlenderEv:InvokeServer("ClaimOrder") end)
-task.wait(0.2)
-for mat, need in pairs(it.m) do
-local have = eggs[mat] or 0
-if have < need and Recipes[mat] then
-local missing = need - have
-local can = MaxCraft(mat, eggs)
-if can >= 1 then
-pcall(function() BlenderEv:InvokeServer("PlaceOrder", {Recipe=mat, Count=math.min(missing, can, 50)}) end)
-break
-else
-local orderedSub = false
-for subMat, subNeed in pairs(Recipes[mat]) do
-local subHave = eggs[subMat] or 0
-local subNeedTotal = subNeed * missing
-if subHave < subNeedTotal then
-local subCan = MaxCraft(subMat, eggs)
-if subCan >= 1 then
-pcall(function() BlenderEv:InvokeServer("PlaceOrder", {Recipe=subMat, Count=math.min(subNeedTotal - subHave, subCan, 50)}) end)
-orderedSub = true
-break
-end
-end
-end
-if orderedSub then break end
-end
-end
-end
-end
-task.wait(4)
-end
-end)
-end
-end)
-end)
-CraftFolder.Toggle(true, true)
+        local function MaxCraft(mat, eggs)
+            local r = Recipes[mat] if not r then return 0 end
+            local m = 999999
+            for k, v in pairs(r) do m = math.min(m, math.floor((eggs[k] or 0) / v)) end
+            return m
+        end
+
+        -- Рекурсивный поиск самого глубокого недостающего ингредиента, который можно скрафтить прямо сейчас
+        local function FindNextCraft(mat, needCount, eggs, depth)
+            if (depth or 0) > 5 then return nil end
+            local have = eggs[mat] or 0
+            local missing = needCount - have
+            if missing <= 0 or not Recipes[mat] then return nil end
+
+            -- Сначала проверяем, не нужно ли скрафтить под-ингредиенты для этого рецепта
+            for subMat, subPerOne in pairs(Recipes[mat]) do
+                local subNeedTotal = subPerOne * missing
+                if (eggs[subMat] or 0) < subNeedTotal and Recipes[subMat] then
+                    local deepRecipe, deepCount = FindNextCraft(subMat, subNeedTotal, eggs, (depth or 0) + 1)
+                    if deepRecipe then
+                        return deepRecipe, deepCount
+                    end
+                end
+            end
+
+            -- Если все под-ингредиенты готовы (или базовые), проверяем, сколько штук можем запустить сейчас
+            local can = MaxCraft(mat, eggs)
+            if can >= 1 then
+                return mat, math.min(missing, can, 50)
+            end
+            return nil
+        end
+
+        local function RefreshUI()
+            local it = Items[St.Idx] ItemLbl.Text = string.format("[%d/%d]  %s", St.Idx, #Items, it.n)
+            local honey, eggs, blender = GetStats() local lines = {}
+            table.insert(lines, string.format("%s Honey: %s / %s", honey >= it.h and "[✓]" or "[ ]", Fmt(honey), Fmt(it.h)))
+            local bestField = "Pine Tree / Pepper Patch (Фарм мёда)"
+            for mat, need in pairs(it.m) do
+                local have = eggs[mat] or 0 local ok = have >= need
+                table.insert(lines, string.format("%s %s: %d / %d", ok and "[✓]" or "[ ]", mat, have, need))
+                if not ok then
+                    if FieldHint[mat] then bestField = FieldHint[mat]
+                    elseif Recipes[mat] then for baseMat in pairs(Recipes[mat]) do if FieldHint[baseMat] then bestField = FieldHint[baseMat] break end end end
+                end
+            end
+            if blender and blender.Recipe then
+                table.insert(lines, string.format("\n[Blender] Сейчас крафтит: %s x%d", tostring(blender.Recipe), tonumber(blender.Count) or 1))
+            elseif St.Run then
+                local nextR, nextC = nil, nil
+                for mat, need in pairs(it.m) do
+                    nextR, nextC = FindNextCraft(mat, need, eggs, 0)
+                    if nextR then break end
+                end
+                if nextR then
+                    table.insert(lines, string.format("\n[Blender] Следующий заказ: %s x%d", nextR, nextC))
+                else
+                    table.insert(lines, "\n[Blender] Ждёт базовые фрукты / желе с фарма...")
+                end
+            end
+            ReqTxt.Text = table.concat(lines, "\n") FarmHintLbl.Text = "  Приоритет: " .. bestField
+        end
+
+        PrevB.MouseButton1Click:Connect(function() St.Idx = (St.Idx - 2) % #Items + 1 RefreshUI() end)
+        NextB.MouseButton1Click:Connect(function() St.Idx = (St.Idx % #Items) + 1 RefreshUI() end)
+        RefreshUI()
+
+        GoBtn.MouseButton1Click:Connect(function()
+            St.Run = not St.Run GoBtn.Text = St.Run and "Остановить" or "Запустить сбор ресурсов на цель" GoBtn.BackgroundColor3 = St.Run and Th.No or Th.Ok
+            if St.Run then
+                task.spawn(function()
+                    while St.Run do
+                        RefreshUI()
+                        local it = Items[St.Idx] local _, eggs, blender = GetStats()
+                        if St.AutoQuest and cfg and cfg.quests then
+                            local needEgg = ((it.m.DiamondEgg or 0) > (eggs.DiamondEgg or 0)) or ((it.m.GoldEgg or 0) > (eggs.GoldEgg or 0))
+                            local needPetal = ((it.m.SpiritPetal or 0) > (eggs.SpiritPetal or 0))
+                            if needEgg or needPetal then
+                                cfg.quests.enabled = true
+                                if cfg.autofarm then cfg.autofarm.enabled = true end
+                            end
+                        end
+                        if St.AutoBlend and (not blender or not blender.Recipe) then
+                            pcall(function() BlenderEv:InvokeServer("ClaimOrder") end)
+                            task.wait(0.25)
+                            for mat, need in pairs(it.m) do
+                                local nextRecipe, nextCount = FindNextCraft(mat, need, eggs, 0)
+                                if nextRecipe and nextCount then
+                                    pcall(function()
+                                        BlenderEv:InvokeServer("PlaceOrder", {Recipe = nextRecipe, Count = nextCount})
+                                    end)
+                                    break
+                                end
+                            end
+                        end
+                        task.wait(4)
+                    end
+                end)
+            end
+        end)
+    end)
+
+    CraftFolder.Toggle(true, true)
+
                 local conversionsSlider = nil
 				local whitelistDropdown = nil
 				Toys.AddSwitch("Auto Toys", nil, "toys", "enabled")
