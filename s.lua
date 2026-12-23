@@ -66871,12 +66871,25 @@ more accurate dodging]],
 				  Movement.AddSwitch("Anti-Glide", function(n)
     end, "vars", "antiglide")
 
+       local UIS = game:GetService("UserInputService")
+    local MoveKeys = {
+        Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
+        Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right
+    }
+    local function IsMoving()
+        if UIS:GetFocusedTextBox() then return false end
+        for _, key in ipairs(MoveKeys) do
+            if UIS:IsKeyDown(key) then return true end
+        end
+        return false
+    end
+
     game:GetService("RunService").Heartbeat:Connect(function()
-        if cfg and cfg.vars and cfg.vars.antiglide then
+        if cfg and cfg.vars and cfg.vars.antiglide and not IsMoving() then
             local char = game:GetService("Players").LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if hrp and hum and hum.MoveDirection.Magnitude == 0 and hum.FloorMaterial ~= Enum.Material.Air then
+            if hrp and hum and hum.FloorMaterial ~= Enum.Material.Air then
                 local vel = hrp.AssemblyLinearVelocity
                 hrp.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0)
             end
