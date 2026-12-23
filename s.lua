@@ -66956,24 +66956,25 @@ more accurate dodging]],
         end)
     end)
 
-	game:GetService("RunService").Heartbeat:Connect(function()
+	    local wasMoving = false
+    game:GetService("RunService").Heartbeat:Connect(function()
         if cfg and cfg.vars and cfg.vars.antiglide then
             local char = game:GetService("Players").LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             local hum = char and char:FindFirstChildOfClass("Humanoid")
             if hrp and hum then
-                if hrp.CustomPhysicalProperties == nil or hrp.CustomPhysicalProperties.Friction < 2 then
-                    hrp.CustomPhysicalProperties = PhysicalProperties.new(0.7, 2.0, 0, 100, 1)
-                end
-
-                if not IsMoving() and hum.MoveDirection.Magnitude < 0.05 then
+                local moving = IsMoving() or hum.MoveDirection.Magnitude > 0.05
+                if moving then
+                    wasMoving = true
+                elseif wasMoving and not isJumping and hum.FloorMaterial ~= Enum.Material.Air then
+                    wasMoving = false
                     local vel = hrp.AssemblyLinearVelocity
-                    local downVel = (not isJumping and hum.FloorMaterial ~= Enum.Material.Air) and -5 or vel.Y
-                    hrp.AssemblyLinearVelocity = Vector3.new(0, downVel, 0)
+                    hrp.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0)
                 end
             end
         end
     end)
+
 
 
   Movement.AddButton("Open Hive Cloner", function()
