@@ -62491,7 +62491,7 @@ do
 		},
 		HatchEgg = function()
 			local honeycomb, v135
-
+            if not honeycomb then return end
 			for k in pairs(honeycomb) do
 				v135 = nil
 				break
@@ -62632,7 +62632,7 @@ do
 					end
 				end
 
-				if state.bees >= 25 and (not playerData.Totals.Purchases.HiveSlots or playerData.Totals.Purchases.HiveSlots < 25) then
+				    if state.bees >= 25 and state.bees < 50 and (not playerData.Totals.Purchased.HiveSlots or playerData.Totals.Purchased.HiveSlots < 25) then
 					local slotPackage = { Category = "HiveSlot", Amount = 1 }
 					local amount = secureCall(gameApi.ItemPackages.GetCost, slotPackage, playerData).Amount
 
