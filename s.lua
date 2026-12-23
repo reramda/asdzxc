@@ -65404,7 +65404,7 @@ which bees and get all 3 targets if
 				local windShrineFolder = toys.AddFolder("Wind Shrine")
 				local Materials = toys.AddFolder("Materials")
 				local Stickers = toys.AddFolder("Stickers")
-				    local CraftFolder = toys.AddFolder("Auto-Craft & Item Goal", true)
+				      local CraftFolder = toys.AddFolder("Auto-Craft & Item Goal", true)
     local CraftRecipes = {
         "RedExtract", "BlueExtract", "Enzymes", "Oil", "Glue",
         "Glitter", "TropicalDrink", "StarJelly", "PurplePotion",
@@ -65426,10 +65426,21 @@ which bees and get all 3 targets if
         cfg.toys.autocraft = enabled
         if enabled then
             threads:Add("autocraft_loop", function()
+                local BlenderEv = game:GetService("ReplicatedStorage"):WaitForChild("Events"):WaitForChild("BlenderCommand")
+                local ClientStat = require(game:GetService("ReplicatedStorage"):WaitForChild("ClientStatCache"))
                 while cfg.toys.autocraft do
-                    if useBlender then
+                    local d = ClientStat:Get()
+                    local blender = d and d.Blender
+                    if not blender or not blender.Recipe then
+                        -- Сначала забираем готовый крафт, если он был
+                        pcall(function() BlenderEv:InvokeServer("ClaimOrder") end)
+                        task.wait(0.3)
+                        -- Ставим новый заказ на выбранный рецепт
                         pcall(function()
-                            useBlender(cfg.toys.craftitem, cfg.toys.craftamount or 10, false, "[Auto-Craft]")
+                            BlenderEv:InvokeServer("PlaceOrder", {
+                                Recipe = cfg.toys.craftitem,
+                                Count = cfg.toys.craftamount or 10
+                            })
                         end)
                     end
                     task.wait(5)
@@ -65438,10 +65449,11 @@ which bees and get all 3 targets if
         else
             threads:Cancel("autocraft_loop")
         end
-    end, "toys", "autocraft", { Tooltip = "Автоматически запускает крафт в Blender каждые 5 секунд" })
+    end, "toys", "autocraft", { Tooltip = "Забирает готовый крафт и ставит новый заказ в Blender" })
 
-    CraftFolder.AddButton("Открыть Item Goal (Все предметы 15+)", function()
+    CraftFolder.AddButton("Item Goal (15+)", function()
         local P, RS, CG = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("CoreGui")
+        local BlenderEv = RS:WaitForChild("Events"):WaitForChild("BlenderCommand")
         local ClientStat = require(RS:WaitForChild("ClientStatCache"))
         local Th = {Bg=Color3.fromRGB(18,19,22), Hd=Color3.fromRGB(24,26,30), Cd=Color3.fromRGB(27,29,34), Br=Color3.fromRGB(48,51,60), Tm=Color3.fromRGB(235,238,245), Td=Color3.fromRGB(135,140,152), Ok=Color3.fromRGB(42,135,85), No=Color3.fromRGB(185,55,55)}
         local Items = {
@@ -65481,7 +65493,7 @@ which bees and get all 3 targets if
         local FieldHint = {Strawberry="Strawberry / Pepper Patch", Blueberry="Blue Flower / Pine Tree", Pineapple="Pineapple Patch", SunflowerSeed="Sunflower Field", Coconut="Coconut Field", Gumdrops="Любое поле (авто-клей)", Stinger="Ночь: Cactus / Rose / Mountain", MoonCharm="Ночь: Moon Sprout / Светлячки", DiamondEgg="Квесты: Black/Panda/Brown/Dapper Bear", GoldEgg="Квесты медведей или 50 Tickets", SpiritPetal="Квесты Spirit Bear (10/20/30)"}
         local St = {Idx=28, Run=false, AutoBlend=true, AutoQuest=true}
         local function Fmt(n) if n>=1e12 then return string.format("%.2fT",n/1e12) elseif n>=1e9 then return string.format("%.2fB",n/1e9) elseif n>=1e6 then return string.format("%.1fM",n/1e6) elseif n>=1e3 then return string.format("%.1fK",n/1e3) end return tostring(math.floor(n)) end
-        local function GetStats() local d = ClientStat:Get() return d and d.Honey or 0, d and d.Eggs or {} end
+        local function GetStats() local d = ClientStat:Get() return d and d.Honey or 0, d and d.Eggs or {}, d and d.Blender end
         local function Mk(cls, pr, props) local o = Instance.new(cls, pr) for k, v in pairs(props) do o[k] = v end return o end
         local function Strk(o) return Mk("UIStroke", o, {Color=Th.Br, Thickness=1, ApplyStrokeMode=Enum.ApplyStrokeMode.Border}) end
         if CG:FindFirstChild("AtlasGoalUI") then CG.AtlasGoalUI:Destroy() end
@@ -65500,21 +65512,26 @@ which bees and get all 3 targets if
         Mk("UICorner", ItemLbl, {CornerRadius=UDim.new(0,4)}) Strk(ItemLbl)
         local ListBox = Mk("Frame", Main, {Size=UDim2.new(1,-20,0,255), Position=UDim2.new(0,10,0,78), BackgroundColor3=Th.Hd})
         Mk("UICorner", ListBox, {CornerRadius=UDim.new(0,4)}) Strk(ListBox)
-        local ReqTxt = Mk("TextLabel", ListBox, {Size=UDim2.new(1,-16,1,-12), Position=UDim2.new(0,8,0,6), BackgroundTransparency=1, Text="", TextColor3=Th.Tm, Font=Enum.Font.Code, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top, TextWrapped=true})
-        local FarmHintLbl = Mk("TextLabel", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,340), BackgroundColor3=Th.Cd, Text="  Приоритет: ...", TextColor3=Th.Td, Font=Enum.Font.Gotham, TextSize=11, TextXAlignment=Enum.TextXAlignment.Left})
-        Mk("UICorner", FarmHintLbl, {CornerRadius=UDim.new(0,4)}) Strk(FarmHintLbl)
-        local BlendBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,374), BackgroundColor3=Th.Cd, Text="Авто-крафт (Blender): ВКЛ", TextColor3=Th.Tm, Font=Enum.Font.GothamSemibold, TextSize=11})
-        Mk("UICorner", BlendBtn, {CornerRadius=UDim.new(0,4)}) Strk(BlendBtn)
+local ReqTxt = Mk("TextLabel", ListBox, {Size=UDim2.new(1,-16,1,-12), Position=UDim2.new(0,8,0,6), BackgroundTransparency=1, Text="", TextColor3=Th.Tm, Font=Enum.Font.Code, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top, TextWrapped=true})
+local FarmHintLbl = Mk("TextLabel", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,340), BackgroundColor3=Th.Cd, Text="  Приоритет: ...", TextColor3=Th.Td, Font=Enum.Font.Gotham, TextSize=11, TextXAlignment=Enum.TextXAlignment.Left})
+Mk("UICorner", FarmHintLbl, {CornerRadius=UDim.new(0,4)}) Strk(FarmHintLbl)
+local BlendBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,374), BackgroundColor3=Th.Cd, Text="Авто-крафт (Blender): ВКЛ", TextColor3=Th.Tm, Font=Enum.Font.GothamSemibold, TextSize=11})
+Mk("UICorner", BlendBtn, {CornerRadius=UDim.new(0,4)}) Strk(BlendBtn)
 BlendBtn.MouseButton1Click:Connect(function() St.AutoBlend = not St.AutoBlend BlendBtn.Text = "Авто-крафт (Blender): "..(St.AutoBlend and "ВКЛ" or "ВЫКЛ") BlendBtn.TextColor3 = St.AutoBlend and Th.Tm or Th.Td end)
 local QuestBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,408), BackgroundColor3=Th.Cd, Text="Авто-квесты на яйца / лепестки: ВКЛ", TextColor3=Th.Tm, Font=Enum.Font.GothamSemibold, TextSize=11})
 Mk("UICorner", QuestBtn, {CornerRadius=UDim.new(0,4)}) Strk(QuestBtn)
 QuestBtn.MouseButton1Click:Connect(function() St.AutoQuest = not St.AutoQuest QuestBtn.Text = "Авто-квесты на яйца / лепестки: "..(St.AutoQuest and "ВКЛ" or "ВЫКЛ") QuestBtn.TextColor3 = St.AutoQuest and Th.Tm or Th.Td end)
 local GoBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,36), Position=UDim2.new(0,10,0,444), BackgroundColor3=Th.Ok, Text="Запустить сбор ресурсов на цель", TextColor3=Th.Tm, Font=Enum.Font.GothamBold, TextSize=12})
 Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
-local function CanCraft(mat, eggs) local r = Recipes[mat] if not r then return false end for k, v in pairs(r) do if (eggs[k] or 0) < v then return false end end return true end
+local function MaxCraft(mat, eggs)
+local r = Recipes[mat] if not r then return 0 end
+local m = 999999
+for k, v in pairs(r) do m = math.min(m, math.floor((eggs[k] or 0) / v)) end
+return m
+end
 local function RefreshUI()
 local it = Items[St.Idx] ItemLbl.Text = string.format("[%d/%d]  %s", St.Idx, #Items, it.n)
-local honey, eggs = GetStats() local lines = {}
+local honey, eggs, blender = GetStats() local lines = {}
 table.insert(lines, string.format("%s Honey: %s / %s", honey >= it.h and "[✓]" or "[ ]", Fmt(honey), Fmt(it.h)))
 local bestField = "Pine Tree / Pepper Patch (Фарм мёда)"
 for mat, need in pairs(it.m) do
@@ -65524,6 +65541,9 @@ if not ok then
 if FieldHint[mat] then bestField = FieldHint[mat]
 elseif Recipes[mat] then for baseMat in pairs(Recipes[mat]) do if FieldHint[baseMat] then bestField = FieldHint[baseMat] break end end end
 end
+end
+if blender and blender.Recipe then
+table.insert(lines, string.format("\n[Blender] Сейчас крафтит: %s x%d", tostring(blender.Recipe), tonumber(blender.Count) or 1))
 end
 ReqTxt.Text = table.concat(lines, "\n") FarmHintLbl.Text = "  Приоритет: " .. bestField
 end
@@ -65536,7 +65556,7 @@ if St.Run then
 task.spawn(function()
 while St.Run do
 RefreshUI()
-local it = Items[St.Idx] local _, eggs = GetStats()
+local it = Items[St.Idx] local _, eggs, blender = GetStats()
 if St.AutoQuest and cfg and cfg.quests then
 local needEgg = ((it.m.DiamondEgg or 0) > (eggs.DiamondEgg or 0)) or ((it.m.GoldEgg or 0) > (eggs.GoldEgg or 0))
 local needPetal = ((it.m.SpiritPetal or 0) > (eggs.SpiritPetal or 0))
@@ -65545,13 +65565,33 @@ cfg.quests.enabled = true
 if cfg.autofarm then cfg.autofarm.enabled = true end
 end
 end
-if St.AutoBlend and useBlender then
+if St.AutoBlend and (not blender or not blender.Recipe) then
+pcall(function() BlenderEv:InvokeServer("ClaimOrder") end)
+task.wait(0.2)
 for mat, need in pairs(it.m) do
 local have = eggs[mat] or 0
 if have < need and Recipes[mat] then
 local missing = need - have
-if CanCraft(mat, eggs) then pcall(function() useBlender(mat, math.min(missing, 50), false, "[Goal]") end)
-else for subMat, subNeed in pairs(Recipes[mat]) do if (eggs[subMat] or 0) < subNeed * missing and CanCraft(subMat, eggs) then pcall(function() useBlender(subMat, math.min(subNeed * missing - (eggs[subMat] or 0), 50), false, "[Goal]") end) end end end
+local can = MaxCraft(mat, eggs)
+if can >= 1 then
+pcall(function() BlenderEv:InvokeServer("PlaceOrder", {Recipe=mat, Count=math.min(missing, can, 50)}) end)
+break
+else
+local orderedSub = false
+for subMat, subNeed in pairs(Recipes[mat]) do
+local subHave = eggs[subMat] or 0
+local subNeedTotal = subNeed * missing
+if subHave < subNeedTotal then
+local subCan = MaxCraft(subMat, eggs)
+if subCan >= 1 then
+pcall(function() BlenderEv:InvokeServer("PlaceOrder", {Recipe=subMat, Count=math.min(subNeedTotal - subHave, subCan, 50)}) end)
+orderedSub = true
+break
+end
+end
+end
+if orderedSub then break end
+end
 end
 end
 end
