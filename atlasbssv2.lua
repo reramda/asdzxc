@@ -40397,12 +40397,12 @@ do
                         buffs.Winds[fieldKey] = nil
                     else
                         buffs.Fields[fieldKey] = nil
-                    end
-                end
-            end
-				end
-			end
-		end))
+                           end
+    end
+end
+    end
+    end
+end))
 
 		for _, child in ipairs(state.boostsgrid:GetChildren()) do
 			if child:FindFirstChild("BG") then
