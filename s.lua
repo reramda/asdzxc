@@ -40390,13 +40390,17 @@ do
 						buffs.Materials[materialKey] = nil
 					elseif nectarKey then
 						buffs.Nectar[nectarKey] = nil
-					elseif child.BG.Bar.BackgroundColor3 ~= Color3.fromRGB(255, 228, 81) then
-						if child.BG.Bar.BackgroundColor3 == Color3.fromRGB(231, 248, 255) then
-							buffs.Winds[fieldByImage[image]] = nil
-						end
 					else
-						buffs.Fields[fieldByImage[image]] = nil
-					end
+                local fieldKey = fieldByImage[image]
+                if fieldKey then
+                    if child.BG.Bar.BackgroundColor3 == Color3.fromRGB(233, 246, 250) then
+                        buffs.Winds[fieldKey] = nil
+                    else
+                        buffs.Fields[fieldKey] = nil
+                    end
+                end
+            end
+            end
 				end
 			end
 		end))
