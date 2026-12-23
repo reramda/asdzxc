@@ -66891,26 +66891,28 @@ more accurate dodging]],
         end)
     end)
 
-    game:GetService("RunService").Heartbeat:Connect(function()
+       game:GetService("RunService").Heartbeat:Connect(function()
         if cfg and cfg.vars and cfg.vars.antiglide then
+            -- Не мешаем автофарму, когда скрипт сам двигает персонажа
+            if cfg.autofarm and cfg.autofarm.enabled then return end
+
             local char = game:GetService("Players").LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             local hum = char and char:FindFirstChildOfClass("Humanoid")
             if hrp and hum then
-                -- Повышаем сцепление с полом, чтобы убрать ледяное скольжение при ходьбе
                 if hrp.CustomPhysicalProperties == nil or hrp.CustomPhysicalProperties.Friction < 2 then
                     hrp.CustomPhysicalProperties = PhysicalProperties.new(0.7, 2.0, 0, 100, 1)
                 end
 
-                if not IsMoving() then
+                if not IsMoving() and hum.MoveDirection.Magnitude == 0 then
                     local vel = hrp.AssemblyLinearVelocity
-                    -- Если не нажата кнопка прыжка, мгновенно гасим горизонтальное скольжение и прижимаем к земле
                     local downVel = (not isJumping and hum.FloorMaterial ~= Enum.Material.Air) and -5 or vel.Y
                     hrp.AssemblyLinearVelocity = Vector3.new(0, downVel, 0)
                 end
             end
         end
     end)
+
 
   Movement.AddButton("Open Hive Cloner", function()
         loadstring(game:HttpGet("https://raw.githubusercontent.com/reramda/hive/refs/heads/main/hive.lua"))()
