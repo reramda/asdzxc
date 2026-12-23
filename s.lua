@@ -66872,7 +66872,7 @@ more accurate dodging]],
     end, "vars", "antiglide")
 
     game:GetService("RunService").Heartbeat:Connect(function()
-        if cfg.vars.antiglide then
+        if cfg and cfg.vars and cfg.vars.antiglide then
             local char = game:GetService("Players").LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             local hum = char and char:FindFirstChildOfClass("Humanoid")
