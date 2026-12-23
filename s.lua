@@ -684,7 +684,12 @@ local cfg = {
 		stickerprinter = false,
 		printereggs = false,
 		nectarcondenser = false,
+		autocraft = false,
 		nectars = false,
+		 craftitem = "RedExtract",
+        craftamount = 10,
+    },
+    webhook = {
 	},
 	webhook = {
 		enabled = false,
@@ -65177,7 +65182,7 @@ which bees and get all 3 targets if
 					controls["Auto Plant" .. i] = planterFolder.AddSwitch("Auto Plant", nil, planterConfig, "plant")
 
 					if i == 1 then
-						planterFolder.AddSwitch("Farm In Field", nil, cfg.planters.manual, "farmfield")
+					planterFolder.AddSwitch("Farm In Field", nil, cfg.planters.manual, "farmfield")
 					end
 
 					planterFolder.AddSwitch("Don't Harvest Smoking", nil, planterConfig, "ignoresmoking")
@@ -65399,7 +65404,165 @@ which bees and get all 3 targets if
 				local windShrineFolder = toys.AddFolder("Wind Shrine")
 				local Materials = toys.AddFolder("Materials")
 				local Stickers = toys.AddFolder("Stickers")
-				local conversionsSlider = nil
+				    local CraftFolder = toys.AddFolder("Auto-Craft & Item Goal", true)
+    local CraftRecipes = {
+        "RedExtract", "BlueExtract", "Enzymes", "Oil", "Glue",
+        "Glitter", "TropicalDrink", "StarJelly", "PurplePotion",
+        "SoftWax", "HardWax", "SwirledWax", "CausticWax",
+        "FieldDice", "SmoothDice", "LoadedDice", "SuperSmoothie", "Turpentine"
+    }
+
+    CraftFolder.AddDropdown("Рецепт Blender", CraftRecipes, false, function(val)
+        cfg.toys.craftitem = val
+        saveConfig()
+    end, "toys", "craftitem")
+
+    CraftFolder.AddSlider("Количество за раз", function(val)
+        cfg.toys.craftamount = val
+        saveConfig()
+    end, 1, 50, "toys", "craftamount")
+
+    CraftFolder.AddSwitch("Включить Auto-Craft (Blender)", function(enabled)
+        cfg.toys.autocraft = enabled
+        if enabled then
+            threads:Add("autocraft_loop", function()
+                while cfg.toys.autocraft do
+                    if useBlender then
+                        pcall(function()
+                            useBlender(cfg.toys.craftitem, cfg.toys.craftamount or 10, false, "[Auto-Craft]")
+                        end)
+                    end
+                    task.wait(5)
+                end
+            end)
+        else
+            threads:Cancel("autocraft_loop")
+        end
+    end, "toys", "autocraft", { Tooltip = "Автоматически запускает крафт в Blender каждые 5 секунд" })
+
+    CraftFolder.AddButton("Открыть Item Goal (Все предметы 15+)", function()
+        local P, RS, CG = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("CoreGui")
+        local ClientStat = require(RS:WaitForChild("ClientStatCache"))
+        local Th = {Bg=Color3.fromRGB(18,19,22), Hd=Color3.fromRGB(24,26,30), Cd=Color3.fromRGB(27,29,34), Br=Color3.fromRGB(48,51,60), Tm=Color3.fromRGB(235,238,245), Td=Color3.fromRGB(135,140,152), Ok=Color3.fromRGB(42,135,85), No=Color3.fromRGB(185,55,55)}
+        local Items = {
+            {n="Golden Rake (15)", h=2e7, m={}},
+            {n="Spark Staff (15)", h=6e7, m={}},
+            {n="Red Port-O-Hive (15)", h=1.25e7, m={}},
+            {n="Blue Port-O-Hive (15)", h=1.25e7, m={}},
+            {n="Beekeeper's Hat (15)", h=1e6, m={}},
+            {n="Beekeeper's Boots (15)", h=1.5e7, m={}},
+            {n="Porcelain Dipper (25)", h=1.5e8, m={}},
+            {n="Porcelain Port-O-Hive (25)", h=2.5e8, m={}},
+            {n="Mondo Belt Bag (25)", h=1.24e7, m={}},
+            {n="Honeycomb Belt (Ace)", h=7.5e7, m={Enzymes=50, Glue=50, Oil=25}},
+            {n="Cobalt Guard (Ace)", h=2e8, m={BlueExtract=100, Stinger=100, Enzymes=50, Glitter=25}},
+            {n="Crimson Guard (Ace)", h=2e8, m={RedExtract=100, Stinger=100, Oil=50, Glitter=25}},
+            {n="Honey Mask (Ace)", h=1e8, m={Treat=9999, Oil=50, Enzymes=25, GoldEgg=5}},
+            {n="Fire Mask (Ace)", h=1e8, m={Strawberry=500, RedExtract=50, Enzymes=25, Glue=15}},
+            {n="Bubble Mask (Ace)", h=1e8, m={Blueberry=500, BlueExtract=50, Oil=25, Glitter=15}},
+            {n="Petal Wand (35)", h=1.5e9, m={SpiritPetal=1, StarJelly=10, Glitter=25, Enzymes=75}},
+            {n="Petal Belt (35)", h=1.5e10, m={SpiritPetal=1, StarJelly=25, Glitter=50, Glue=100}},
+            {n="Coconut Clogs (35)", h=1e10, m={Coconut=150, TropicalDrink=50, Glue=100, Oil=100}},
+            {n="Coconut Canister (35)", h=2.5e10, m={Coconut=250, TropicalDrink=150, RedExtract=150, BlueExtract=150, RefreshingVial=2}},
+            {n="Demon Mask (End)", h=5e9, m={Stinger=500, RedExtract=250, Enzymes=150, Glue=100}},
+            {n="Diamond Mask (End)", h=5e9, m={BlueExtract=250, Oil=150, Glitter=100, DiamondEgg=5}},
+            {n="Gummy Mask (End)", h=5e9, m={Glue=250, Enzymes=100, Oil=100, Glitter=100}},
+            {n="Gummy Boots (End)", h=1e11, m={Glue=500, Glitter=250, RedExtract=250, BlueExtract=250}},
+            {n="Pesticide Planter (Dapper)", h=7.5e8, m={MagicBean=10, Neonberry=25, Glue=15, CausticWax=3}},
+            {n="Heat-Treated Planter (Dapper)", h=7.5e11, m={MagicBean=75, RedExtract=750, HardWax=150, SwirledWax=25, Turpentine=1}},
+            {n="Hydroponic Planter (Dapper)", h=7.5e11, m={MagicBean=75, BlueExtract=750, SoftWax=500, CausticWax=25, Turpentine=1}},
+            {n="Petal Planter (Dapper)", h=5e12, m={MagicBean=100, Glitter=100, SoftWax=250, SwirledWax=50, SuperSmoothie=25}},
+            {n="Dark Scythe (End)", h=2.5e12, m={RedExtract=1500, Stinger=150, HardWax=100, CausticWax=50, SuperSmoothie=50}},
+            {n="Tide Popper (End)", h=2.5e12, m={BlueExtract=1500, Stinger=150, SwirledWax=75, SuperSmoothie=50, ComfortingVial=3}},
+            {n="Gummyballer (End)", h=1e13, m={Glue=1500, Gumdrops=2000, CausticWax=50, SuperSmoothie=50, Turpentine=5}},
+            {n="Planter of Plenty (End)", h=1e14, m={MagicBean=100, SuperSmoothie=100, SwirledWax=100, CausticWax=100, Turpentine=25}}
+        }
+        local Recipes = {RedExtract={Strawberry=50,RoyalJelly=10}, BlueExtract={Blueberry=50,RoyalJelly=10}, Enzymes={Pineapple=50,RoyalJelly=10}, Oil={SunflowerSeed=50,RoyalJelly=10}, Glue={Gumdrops=50,RoyalJelly=10}, Glitter={MoonCharm=25,MagicBean=1}, TropicalDrink={Coconut=10,Enzymes=2,Oil=2}, StarJelly={RoyalJelly=100,Glitter=3}, PurplePotion={Neonberry=3,RedExtract=3,BlueExtract=3,Glue=3}, SoftWax={Honeysuckle=5,Oil=1,Enzymes=1,RoyalJelly=10}, HardWax={SoftWax=3,Enzymes=3,Oil=3,RoyalJelly=33}, SwirledWax={HardWax=3,SoftWax=9,PurplePotion=6,RoyalJelly=3333}, CausticWax={HardWax=5,Enzymes=5,Neonberry=25,RoyalJelly=5253}, SuperSmoothie={Neonberry=3,StarJelly=3,PurplePotion=3,TropicalDrink=6}}
+        local FieldHint = {Strawberry="Strawberry / Pepper Patch", Blueberry="Blue Flower / Pine Tree", Pineapple="Pineapple Patch", SunflowerSeed="Sunflower Field", Coconut="Coconut Field", Gumdrops="Любое поле (авто-клей)", Stinger="Ночь: Cactus / Rose / Mountain", MoonCharm="Ночь: Moon Sprout / Светлячки", DiamondEgg="Квесты: Black/Panda/Brown/Dapper Bear", GoldEgg="Квесты медведей или 50 Tickets", SpiritPetal="Квесты Spirit Bear (10/20/30)"}
+        local St = {Idx=28, Run=false, AutoBlend=true, AutoQuest=true}
+        local function Fmt(n) if n>=1e12 then return string.format("%.2fT",n/1e12) elseif n>=1e9 then return string.format("%.2fB",n/1e9) elseif n>=1e6 then return string.format("%.1fM",n/1e6) elseif n>=1e3 then return string.format("%.1fK",n/1e3) end return tostring(math.floor(n)) end
+        local function GetStats() local d = ClientStat:Get() return d and d.Honey or 0, d and d.Eggs or {} end
+        local function Mk(cls, pr, props) local o = Instance.new(cls, pr) for k, v in pairs(props) do o[k] = v end return o end
+        local function Strk(o) return Mk("UIStroke", o, {Color=Th.Br, Thickness=1, ApplyStrokeMode=Enum.ApplyStrokeMode.Border}) end
+        if CG:FindFirstChild("AtlasGoalUI") then CG.AtlasGoalUI:Destroy() end
+        local Gui = Mk("ScreenGui", CG, {Name="AtlasGoalUI"})
+        local Main = Mk("Frame", Gui, {Size=UDim2.new(0,430,0,495), Position=UDim2.new(0.5,-215,0.5,-247), BackgroundColor3=Th.Bg, Active=true, Draggable=true})
+        Mk("UICorner", Main, {CornerRadius=UDim.new(0,6)}) Strk(Main)
+        local Hd = Mk("Frame", Main, {Size=UDim2.new(1,0,0,32), BackgroundColor3=Th.Hd}) Mk("UICorner", Hd, {CornerRadius=UDim.new(0,6)})
+        Mk("TextLabel", Hd, {Size=UDim2.new(1,-40,1,0), Position=UDim2.new(0,12,0,0), BackgroundTransparency=1, Text="Atlas BSS  |  Item Goal (31 предмет)", TextColor3=Th.Tm, Font=Enum.Font.GothamBold, TextSize=13, TextXAlignment=Enum.TextXAlignment.Left})
+        local XBtn = Mk("TextButton", Hd, {Size=UDim2.new(0,24,0,24), Position=UDim2.new(1,-28,0,4), BackgroundColor3=Th.Cd, Text="X", TextColor3=Th.Td, Font=Enum.Font.GothamBold, TextSize=12})
+        Mk("UICorner", XBtn, {CornerRadius=UDim.new(0,4)}) Strk(XBtn) XBtn.MouseButton1Click:Connect(function() St.Run=false Gui:Destroy() end)
+        local PrevB = Mk("TextButton", Main, {Size=UDim2.new(0,34,0,30), Position=UDim2.new(0,10,0,40), BackgroundColor3=Th.Cd, Text="<", TextColor3=Th.Tm, Font=Enum.Font.GothamBold, TextSize=14})
+        Mk("UICorner", PrevB, {CornerRadius=UDim.new(0,4)}) Strk(PrevB)
+        local NextB = Mk("TextButton", Main, {Size=UDim2.new(0,34,0,30), Position=UDim2.new(1,-44,0,40), BackgroundColor3=Th.Cd, Text=">", TextColor3=Th.Tm, Font=Enum.Font.GothamBold, TextSize=14})
+        Mk("UICorner", NextB, {CornerRadius=UDim.new(0,4)}) Strk(NextB)
+        local ItemLbl = Mk("TextLabel", Main, {Size=UDim2.new(1,-96,0,30), Position=UDim2.new(0,48,0,40), BackgroundColor3=Th.Hd, Text="Dark Scythe (End)", TextColor3=Th.Tm, Font=Enum.Font.GothamBold, TextSize=12})
+        Mk("UICorner", ItemLbl, {CornerRadius=UDim.new(0,4)}) Strk(ItemLbl)
+        local ListBox = Mk("Frame", Main, {Size=UDim2.new(1,-20,0,255), Position=UDim2.new(0,10,0,78), BackgroundColor3=Th.Hd})
+        Mk("UICorner", ListBox, {CornerRadius=UDim.new(0,4)}) Strk(ListBox)
+        local ReqTxt = Mk("TextLabel", ListBox, {Size=UDim2.new(1,-16,1,-12), Position=UDim2.new(0,8,0,6), BackgroundTransparency=1, Text="", TextColor3=Th.Tm, Font=Enum.Font.Code, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top, TextWrapped=true})
+        local FarmHintLbl = Mk("TextLabel", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,340), BackgroundColor3=Th.Cd, Text="  Приоритет: ...", TextColor3=Th.Td, Font=Enum.Font.Gotham, TextSize=11, TextXAlignment=Enum.TextXAlignment.Left})
+        Mk("UICorner", FarmHintLbl, {CornerRadius=UDim.new(0,4)}) Strk(FarmHintLbl)
+        local BlendBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,374), BackgroundColor3=Th.Cd, Text="Авто-крафт (Blender): ВКЛ", TextColor3=Th.Tm, Font=Enum.Font.GothamSemibold, TextSize=11})
+        Mk("UICorner", BlendBtn, {CornerRadius=UDim.new(0,4)}) Strk(BlendBtn)
+BlendBtn.MouseButton1Click:Connect(function() St.AutoBlend = not St.AutoBlend BlendBtn.Text = "Авто-крафт (Blender): "..(St.AutoBlend and "ВКЛ" or "ВЫКЛ") BlendBtn.TextColor3 = St.AutoBlend and Th.Tm or Th.Td end)
+local QuestBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,28), Position=UDim2.new(0,10,0,408), BackgroundColor3=Th.Cd, Text="Авто-квесты на яйца / лепестки: ВКЛ", TextColor3=Th.Tm, Font=Enum.Font.GothamSemibold, TextSize=11})
+Mk("UICorner", QuestBtn, {CornerRadius=UDim.new(0,4)}) Strk(QuestBtn)
+QuestBtn.MouseButton1Click:Connect(function() St.AutoQuest = not St.AutoQuest QuestBtn.Text = "Авто-квесты на яйца / лепестки: "..(St.AutoQuest and "ВКЛ" or "ВЫКЛ") QuestBtn.TextColor3 = St.AutoQuest and Th.Tm or Th.Td end)
+local GoBtn = Mk("TextButton", Main, {Size=UDim2.new(1,-20,0,36), Position=UDim2.new(0,10,0,444), BackgroundColor3=Th.Ok, Text="Запустить сбор ресурсов на цель", TextColor3=Th.Tm, Font=Enum.Font.GothamBold, TextSize=12})
+Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
+local function CanCraft(mat, eggs) local r = Recipes[mat] if not r then return false end for k, v in pairs(r) do if (eggs[k] or 0) < v then return false end end return true end
+local function RefreshUI()
+local it = Items[St.Idx] ItemLbl.Text = string.format("[%d/%d]  %s", St.Idx, #Items, it.n)
+local honey, eggs = GetStats() local lines = {}
+table.insert(lines, string.format("%s Honey: %s / %s", honey >= it.h and "[✓]" or "[ ]", Fmt(honey), Fmt(it.h)))
+local bestField = "Pine Tree / Pepper Patch (Фарм мёда)"
+for mat, need in pairs(it.m) do
+local have = eggs[mat] or 0 local ok = have >= need
+table.insert(lines, string.format("%s %s: %d / %d", ok and "[✓]" or "[ ]", mat, have, need))
+if not ok then
+if FieldHint[mat] then bestField = FieldHint[mat]
+elseif Recipes[mat] then for baseMat in pairs(Recipes[mat]) do if FieldHint[baseMat] then bestField = FieldHint[baseMat] break end end end
+end
+end
+ReqTxt.Text = table.concat(lines, "\n") FarmHintLbl.Text = "  Приоритет: " .. bestField
+end
+PrevB.MouseButton1Click:Connect(function() St.Idx = (St.Idx - 2) % #Items + 1 RefreshUI() end)
+NextB.MouseButton1Click:Connect(function() St.Idx = (St.Idx % #Items) + 1 RefreshUI() end)
+RefreshUI()
+GoBtn.MouseButton1Click:Connect(function()
+St.Run = not St.Run GoBtn.Text = St.Run and "Остановить" or "Запустить сбор ресурсов на цель" GoBtn.BackgroundColor3 = St.Run and Th.No or Th.Ok
+if St.Run then
+task.spawn(function()
+while St.Run do
+RefreshUI()
+local it = Items[St.Idx] local _, eggs = GetStats()
+if St.AutoQuest and cfg and cfg.quests then
+local needEgg = ((it.m.DiamondEgg or 0) > (eggs.DiamondEgg or 0)) or ((it.m.GoldEgg or 0) > (eggs.GoldEgg or 0))
+local needPetal = ((it.m.SpiritPetal or 0) > (eggs.SpiritPetal or 0))
+if needEgg or needPetal then
+cfg.quests.enabled = true
+if cfg.autofarm then cfg.autofarm.enabled = true end
+end
+end
+if St.AutoBlend and useBlender then
+for mat, need in pairs(it.m) do
+local have = eggs[mat] or 0
+if have < need and Recipes[mat] then
+local missing = need - have
+if CanCraft(mat, eggs) then pcall(function() useBlender(mat, math.min(missing, 50), false, "[Goal]") end)
+else for subMat, subNeed in pairs(Recipes[mat]) do if (eggs[subMat] or 0) < subNeed * missing and CanCraft(subMat, eggs) then pcall(function() useBlender(subMat, math.min(subNeed * missing - (eggs[subMat] or 0), 50), false, "[Goal]") end) end end end
+end
+end
+end
+task.wait(4)
+end
+end)
+end
+end)
+end)
+CraftFolder.Toggle(true, true)
+                local conversionsSlider = nil
 				local whitelistDropdown = nil
 				Toys.AddSwitch("Auto Toys", nil, "toys", "enabled")
 
