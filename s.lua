@@ -65826,8 +65826,7 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
         end)
     end)
 
-    CraftFolder.Toggle(true, true)
-                   LevelFolder.AddSwitch("Прокачать все 50 слотов на +1 ур.", function(enabled)
+        LevelFolder.AddSwitch("Прокачать все 50 слотов на +1 ур.", function(enabled)
         cfg.toys.autolevelhive = enabled
         if enabled then
             threads:Add("autolevel_hive_loop", function()
@@ -65840,7 +65839,7 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
 
                 local LevelBonds = {
                     [1] = 10, [2] = 40, [3] = 200, [4] = 750, [5] = 4000,
-                    [6] = 15000, [7] = 60000, [8] = 270000, [9] = 450000, [10] = 1200000,
+                    [6] = 15000, [7] = 60000, [8] = 270000, [9] = 450000, [10] = 800000,
                     [11] = 2000000, [12] = 4000000, [13] = 7000000, [14] = 15000000, [15] = 120000000,
                     [16] = 450000000, [17] = 1900000000, [18] = 7500000000, [19] = 15000000000,
                     [20] = 475000000000
@@ -65859,6 +65858,18 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                     return
                 end
 
+                local function GetCellLevel(c, r, cellData)
+                    local cellObj = myHive:FindFirstChild("Cells") and myHive.Cells:FindFirstChild("C" .. c .. "," .. r)
+                    if cellObj then
+                        for _, desc in ipairs(cellObj:GetDescendants()) do
+                            if desc:IsA("TextLabel") and tonumber(desc.Text) then
+                                return tonumber(desc.Text)
+                            end
+                        end
+                    end
+                    return (cellData and (cellData.Level or cellData.Lvl)) or 1
+                end
+
                 local stat = ClientStat:Get()
                 local bftMult = (stat and stat.Modifiers and stat.Modifiers.BondFromTreats and stat.Modifiers.BondFromTreats.Value) or 1
                 if bftMult < 1 then bftMult = 1 end
@@ -65871,40 +65882,52 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                         local hc = stat and stat.Honeycomb
                         local cellData = hc and hc["x" .. c] and hc["x" .. c]["y" .. r]
 
-                        if cellData and cellData.Type and cellData.Type ~= "Empty" then
-                            local curLvl = cellData.Level or 1
-                            local stepBond = LevelBonds[curLvl]
+                        local cellObj = myHive:FindFirstChild("Cells") and myHive.Cells:FindFirstChild("C" .. c .. "," .. r)
+                        local beeType = (cellData and cellData.Type) or (cellObj and cellObj:FindFirstChild("CellType") and cellObj.CellType.Value)
+
+                        if beeType and beeType ~= "Empty" and beeType ~= "" then
+                            local startLvl = GetCellLevel(c, r, cellData)
+                            local targetLvl = startLvl + 1
+                            local stepBond = LevelBonds[startLvl]
+
                             if stepBond then
-                                -- Берём остаток опыта текущего уровня (если Bond накопительный — берём остаток по модулю/вычитанию или полную цену уровня)
-                                local rawBond = cellData.Bond or 0
-                                local curStepBond = (rawBond < stepBond) and rawBond or 0
-                                local missingBond = math.max(10, stepBond - curStepBond)
+                                while cfg.toys.autolevelhive do
+                                    local nowLvl = GetCellLevel(c, r, cellData)
+                                    if nowLvl >= targetLvl then break end
 
-                                local treatsNeeded = math.ceil(missingBond / bondPerTreat)
-                                local haveTreats = (stat.Eggs and stat.Eggs.Treat) or 0
+                                    stat = ClientStat:Get()
+                                    hc = stat and stat.Honeycomb
+                                    cellData = hc and hc["x" .. c] and hc["x" .. c]["y" .. r]
+                                    local rawBond = (cellData and cellData.Bond) or 0
+                                    local curStepBond = (rawBond < stepBond) and rawBond or 0
+                                    local missingBond = math.max(10, stepBond - curStepBond)
 
-                                if haveTreats < treatsNeeded then
-                                    local toBuy = treatsNeeded - haveTreats
-                                    local cost = toBuy * 10000
-                                    if (stat.Honey or 0) >= cost then
-                                        pcall(function()
-                                            BuyEv:InvokeServer("Purchase", {
-                                                Type = "Treat",
-                                                Amount = toBuy,
-                                                Category = "Eggs"
-                                            })
-                                        end)
-                                        task.wait(0.35)
-                                    else
-                                        cfg.toys.autolevelhive = false
-                                        break
+                                    local treatsNeeded = math.ceil(missingBond / bondPerTreat)
+                                    local haveTreats = (stat.Eggs and stat.Eggs.Treat) or 0
+
+                                    if haveTreats < treatsNeeded then
+                                        local toBuy = treatsNeeded - haveTreats
+                                        local cost = toBuy * 10000
+                                        if (stat.Honey or 0) >= cost then
+                                            pcall(function()
+                                                BuyEv:InvokeServer("Purchase", {
+                                                    Type = "Treat",
+                                                    Amount = toBuy,
+                                                    Category = "Eggs"
+                                                })
+                                            end)
+                                            task.wait(0.35)
+                                        else
+                                            cfg.toys.autolevelhive = false
+                                            break
+                                        end
                                     end
-                                end
 
-                                pcall(function()
-                                    FeedEv:InvokeServer(c, r, "Treat", treatsNeeded, false)
-                                end)
-                                task.wait(0.35)
+                                    pcall(function()
+                                        FeedEv:InvokeServer(c, r, "Treat", treatsNeeded, false)
+                                    end)
+                                    task.wait(0.4)
+                                end
                             end
                         end
                     end
@@ -65916,9 +65939,10 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
         else
             threads:Cancel("autolevel_hive_loop")
         end
-    end, "toys", "autolevelhive", { Tooltip = "Апает каждый из 50 слотов на +1 уровень за одно кормление печеньем" })
+    end, "toys", "autolevelhive", { Tooltip = "Считывает актуальный уровень каждой пчелы на соте и апает на +1 ур." })
 
     LevelFolder.Toggle(true, true)
+
 
                 local conversionsSlider = nil
 				local whitelistDropdown = nil
