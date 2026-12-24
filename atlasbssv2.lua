@@ -64250,60 +64250,100 @@ do
 				Puffshrooms = farming.AddFolder("Puffshrooms", true)
 				followFolder = farming.AddFolder("Follow Player", true)
 				Badges = farming.AddFolder("Badges", true)
-				    local LootFolder = farming.AddFolder("World Loot & Broken Drive", true)
+	    local LootFolder = farming.AddFolder("World Loot & Broken Drive", true)
     local isLootingWorld = false
 
     local function WalkToAtlasSpeed(targetPos)
         local P = game:GetService("Players")
+        local PFS = game:GetService("PathfindingService")
         local LP = P.LocalPlayer
         local char = LP.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         if not hrp or not hum then return false end
 
-        local startTime = os.clock()
-        local stuckTimer = 0
-        local lastPos = hrp.Position
-
-        while isLootingWorld and char and char.Parent and hrp and hum and hum.Health > 0 do
-            -- Применяем актуальную скорость ходьбы из настроек Atlas
-            local atlasSpeed = (cfg and cfg.vars and cfg.vars.walkspeed) or 45
-            hum.WalkSpeed = atlasSpeed
-
-            local flatDist = (Vector3.new(targetPos.X, 0, targetPos.Z) - Vector3.new(hrp.Position.X, 0, hrp.Position.Z)).Magnitude
-            local totalDist = (targetPos - hrp.Position).Magnitude
-
-            -- Если дошли до цели — выходим
-            if totalDist < 4.5 or (flatDist < 3.5 and math.abs(targetPos.Y - hrp.Position.Y) < 7) then
-                return true
+        -- Отключаем коллизии ворот и чужих ульев, чтобы не упираться в них
+        local gates = workspace:FindFirstChild("Gates")
+        if gates then
+            for _, part in ipairs(gates:GetDescendants()) do
+                if part:IsA("BasePart") then part.CanCollide = false end
             end
+        end
 
-            -- Таймаут 15 секунд на одну труднодоступную точку, чтобы не застрять навсегда
-            if os.clock() - startTime > 15 then
+        local path = PFS:CreatePath({
+            AgentRadius = 3.5,
+            AgentHeight = 5.5,
+            AgentCanJump = true,
+            AgentCanClimb = true,
+            WaypointSpacing = 5
+        })
+
+        local ok = pcall(function()
+            path:ComputeAsync(hrp.Position, targetPos)
+        end)
+
+        local waypoints = {}
+        if ok and path.Status == Enum.PathStatus.Success then
+            waypoints = path:GetWaypoints()
+        else
+            -- Если нужно наверх (в зону 30 пчёл к Broken Drive), используем красную пушку или ступени справа от поля Rose/Pine
+            if targetPos.Y > 100 and hrp.Position.Y < 80 then
+                -- Поднимаемся по правой стороне через зону 5 -> 15 -> 25 -> 30 пчёл (в обход Ticket Tent и ульев)
+                table.insert(waypoints, { Position = Vector3.new(-72, 20, 185), Action = Enum.PathWaypointAction.Walk })
+                table.insert(waypoints, { Position = Vector3.new(-118, 20, 120), Action = Enum.PathWaypointAction.Jump })
+                table.insert(waypoints, { Position = Vector3.new(-195, 68, 105), Action = Enum.PathWaypointAction.Jump })
+                table.insert(waypoints, { Position = Vector3.new(-285, 118, 195), Action = Enum.PathWaypointAction.Jump })
+            end
+            table.insert(waypoints, { Position = targetPos, Action = Enum.PathWaypointAction.Walk })
+        end
+
+        local startTime = os.clock()
+        for _, wp in ipairs(waypoints) do
+            if not isLootingWorld or not char or not char.Parent or hum.Health <= 0 then
                 return false
             end
 
-            hum:MoveTo(targetPos)
-
-            -- Проверка на упор в стену/ступеньку: если стоим на месте больше 0.35 сек или цель выше — прыгаем
-            if (hrp.Position - lastPos).Magnitude < 0.4 then
-                stuckTimer = stuckTimer + 0.1
-                if stuckTimer >= 0.35 then
-                    hum.Jump = true
-                    stuckTimer = 0
-                end
-            else
-                stuckTimer = 0
-            end
-
-            if targetPos.Y - hrp.Position.Y > 2.5 and flatDist < 12 then
+            if wp.Action == Enum.PathWaypointAction.Jump then
                 hum.Jump = true
             end
 
-            lastPos = hrp.Position
-            task.wait(0.1)
+            local wpStart = os.clock()
+            local stuck = 0
+            local lastP = hrp.Position
+
+            while isLootingWorld and char and char.Parent and hum.Health > 0 do
+                hum.WalkSpeed = (cfg and cfg.vars and cfg.vars.walkspeed) or 45
+                local d = (Vector3.new(wp.Position.X, 0, wp.Position.Z) - Vector3.new(hrp.Position.X, 0, hrp.Position.Z)).Magnitude
+                if d < 4 and math.abs(wp.Position.Y - hrp.Position.Y) < 8 then
+                    break
+                end
+
+                if os.clock() - wpStart > 5 or os.clock() - startTime > 35 then
+                    break
+                end
+
+                hum:MoveTo(wp.Position)
+
+                -- Если упёрлись в улей или стенку — отходим вбок и прыгаем
+                if (hrp.Position - lastP).Magnitude < 0.25 then
+                    stuck = stuck + 0.1
+                    if stuck >= 0.3 then
+                        hum.Jump = true
+                        local sideStep = hrp.CFrame.RightVector * 8
+                        hum:MoveTo(hrp.Position + sideStep)
+                        task.wait(0.25)
+                        stuck = 0
+                    end
+                else
+                    stuck = 0
+                end
+
+                lastP = hrp.Position
+                task.wait(0.1)
+            end
         end
-        return false
+
+        return (hrp.Position - targetPos).Magnitude < 10
     end
 
     LootFolder.AddButton("Дойти пешком до Broken Drive (RBC)", function()
@@ -64326,13 +64366,13 @@ do
                 end
             end
 
-            -- Если Broken Drive не найден по имени, идём к его точке спавна за Robo Pass Dispenser (зона 30 пчёл)
+            -- Точные координаты за Robo Pass Dispenser в зоне 30 пчёл
             if not targetPos then
                 targetPos = Vector3.new(-356, 178, 378)
             end
 
             if WalkToAtlasSpeed(targetPos) and targetObj then
-                task.wait(0.25)
+                task.wait(0.25)ы
                 local cd = targetObj:FindFirstChildOfClass("ClickDetector") or targetObj:FindFirstChildWhichIsA("ClickDetector", true)
                 if cd and fireclickdetector then fireclickdetector(cd) end
                 local pp = targetObj:FindFirstChildOfClass("ProximityPrompt") or targetObj:FindFirstChildWhichIsA("ProximityPrompt", true)
@@ -64357,15 +64397,21 @@ do
             local savedPos = hrp.Position
             local targets = {}
 
+            -- Берём только неподобранные статичные токены (исключаем временные токены способностей пчёл с LifeSpan)
             local collectibles = workspace:FindFirstChild("Collectibles")
             if collectibles then
                 for _, tok in ipairs(collectibles:GetChildren()) do
                     if tok:IsA("BasePart") and tok.Transparency < 0.9 and tok.Position.Y > -50 and tok.Position.Y < 450 then
-                        table.insert(targets, { pos = tok.Position, obj = tok })
+                        -- Секретные токены на карте не имеют таймера исчезновения и находятся вне радиуса ульев
+                        local isBeeToken = tok:FindFirstChild("LifeSpan") or tok:FindFirstChild("Owner")
+                        if not isBeeToken then
+                            table.insert(targets, { pos = tok.Position, obj = tok })
+                        end
                     end
                 end
             end
 
+            -- Добавляем спрятанные стикеры
             local stickers = workspace:FindFirstChild("HiddenStickers")
             if stickers then
                 for _, st in ipairs(stickers:GetChildren()) do
@@ -65792,7 +65838,6 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                 local FeedEv = RS:WaitForChild("Events"):WaitForChild("ConstructHiveCellFromEgg")
                 local BuyEv = RS:WaitForChild("Events"):WaitForChild("ItemPackageEvent")
 
-                -- Точный Bond для перехода на следующий уровень (1->2 ... 20->21) по базе BSS
                 local LevelBonds = {
                     [1] = 10, [2] = 40, [3] = 200, [4] = 750, [5] = 4000,
                     [6] = 15000, [7] = 60000, [8] = 270000, [9] = 450000, [10] = 1200000,
@@ -65800,12 +65845,6 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                     [16] = 450000000, [17] = 1900000000, [18] = 7500000000, [19] = 15000000000,
                     [20] = 475000000000
                 }
-
-                -- Суммарный накопительный Bond до начала каждого уровня
-                local CumBond = {[1] = 0}
-                for lvl = 1, 20 do
-                    CumBond[lvl + 1] = CumBond[lvl] + LevelBonds[lvl]
-                end
 
                 local myHive = nil
                 for _, h in ipairs(workspace.Honeycombs:GetChildren()) do
@@ -65821,7 +65860,6 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                 end
 
                 local stat = ClientStat:Get()
-                -- Определяем реальный множитель Bond с 1 печенья (с учётом Puppy Bee и Moon Amulet)
                 local bftMult = (stat and stat.Modifiers and stat.Modifiers.BondFromTreats and stat.Modifiers.BondFromTreats.Value) or 1
                 if bftMult < 1 then bftMult = 1 end
                 local bondPerTreat = 10 * bftMult
@@ -65837,39 +65875,36 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                             local curLvl = cellData.Level or 1
                             local stepBond = LevelBonds[curLvl]
                             if stepBond then
+                                -- Берём остаток опыта текущего уровня (если Bond накопительный — берём остаток по модулю/вычитанию или полную цену уровня)
                                 local rawBond = cellData.Bond or 0
-                                -- Учитываем, хранит ли игра накопительный Bond или опыт текущего уровня
-                                local curStepBond = (rawBond >= CumBond[curLvl] and CumBond[curLvl] > 0) and (rawBond - CumBond[curLvl]) or rawBond
-                                local missingBond = math.max(0, stepBond - curStepBond)
+                                local curStepBond = (rawBond < stepBond) and rawBond or 0
+                                local missingBond = math.max(10, stepBond - curStepBond)
 
-                                if missingBond > 0 then
-                                    local treatsNeeded = math.ceil(missingBond / bondPerTreat)
-                                    local haveTreats = (stat.Eggs and stat.Eggs.Treat) or 0
+                                local treatsNeeded = math.ceil(missingBond / bondPerTreat)
+                                local haveTreats = (stat.Eggs and stat.Eggs.Treat) or 0
 
-                                    if haveTreats < treatsNeeded then
-                                        local toBuy = treatsNeeded - haveTreats
-                                        local cost = toBuy * 10000
-                                        if (stat.Honey or 0) >= cost then
-                                            pcall(function()
-                                                BuyEv:InvokeServer("Purchase", {
-                                                    Type = "Treat",
-                                                    Amount = toBuy,
-                                                    Category = "Eggs"
-                                                })
-                                            end)
-                                            task.wait(0.35)
-                                        else
-                                            cfg.toys.autolevelhive = false
-                                            break
-                                        end
+                                if haveTreats < treatsNeeded then
+                                    local toBuy = treatsNeeded - haveTreats
+                                    local cost = toBuy * 10000
+                                    if (stat.Honey or 0) >= cost then
+                                        pcall(function()
+                                            BuyEv:InvokeServer("Purchase", {
+                                                Type = "Treat",
+                                                Amount = toBuy,
+                                                Category = "Eggs"
+                                            })
+                                        end)
+                                        task.wait(0.35)
+                                    else
+                                        cfg.toys.autolevelhive = false
+                                        break
                                     end
-
-                                    -- Скармливаем всю партию печенья за 1 запрос
-                                    pcall(function()
-                                        FeedEv:InvokeServer(c, r, "Treat", treatsNeeded, false)
-                                    end)
-                                    task.wait(0.35)
                                 end
+
+                                pcall(function()
+                                    FeedEv:InvokeServer(c, r, "Treat", treatsNeeded, false)
+                                end)
+                                task.wait(0.35)
                             end
                         end
                     end
@@ -65881,7 +65916,9 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
         else
             threads:Cancel("autolevel_hive_loop")
         end
-    end, "toys", "autolevelhive", { Tooltip = "Точный расчёт печенья (1-20 ур.) с учётом бонуса Puppy Bee и амулетов" })
+    end, "toys", "autolevelhive", { Tooltip = "Апает каждый из 50 слотов на +1 уровень за одно кормление печеньем" })
+
+    LevelFolder.Toggle(true, true)
 
                 local conversionsSlider = nil
 				local whitelistDropdown = nil
