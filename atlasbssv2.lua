@@ -65631,7 +65631,7 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
     end)
 
     CraftFolder.Toggle(true, true)
-                 LevelFolder.AddSwitch("Прокачать все 50 слотов на +1 ур.", function(enabled)
+                   LevelFolder.AddSwitch("Прокачать все 50 слотов на +1 ур.", function(enabled)
         cfg.toys.autolevelhive = enabled
         if enabled then
             threads:Add("autolevel_hive_loop", function()
@@ -65641,6 +65641,21 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                 local ClientStat = require(RS:WaitForChild("ClientStatCache"))
                 local FeedEv = RS:WaitForChild("Events"):WaitForChild("ConstructHiveCellFromEgg")
                 local BuyEv = RS:WaitForChild("Events"):WaitForChild("ItemPackageEvent")
+
+                -- Точный Bond для перехода на следующий уровень (1->2 ... 20->21) по базе BSS
+                local LevelBonds = {
+                    [1] = 10, [2] = 40, [3] = 200, [4] = 750, [5] = 4000,
+                    [6] = 15000, [7] = 60000, [8] = 270000, [9] = 450000, [10] = 1200000,
+                    [11] = 2000000, [12] = 4000000, [13] = 7000000, [14] = 15000000, [15] = 120000000,
+                    [16] = 450000000, [17] = 1900000000, [18] = 7500000000, [19] = 15000000000,
+                    [20] = 475000000000
+                }
+
+                -- Суммарный накопительный Bond до начала каждого уровня
+                local CumBond = {[1] = 0}
+                for lvl = 1, 20 do
+                    CumBond[lvl + 1] = CumBond[lvl] + LevelBonds[lvl]
+                end
 
                 local myHive = nil
                 for _, h in ipairs(workspace.Honeycombs:GetChildren()) do
@@ -65655,59 +65670,57 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
                     return
                 end
 
-                local targets = {}
                 local stat = ClientStat:Get()
-                local hc = stat and stat.Honeycomb
-                for c = 1, 5 do
-                    targets[c] = {}
-                    for r = 1, 10 do
-                        local cellData = hc and hc["x" .. c] and hc["x" .. c]["y" .. r]
-                        local curLvl = (cellData and cellData.Level) or 1
-                        targets[c][r] = curLvl + 1
-                    end
-                end
+                -- Определяем реальный множитель Bond с 1 печенья (с учётом Puppy Bee и Moon Amulet)
+                local bftMult = (stat and stat.Modifiers and stat.Modifiers.BondFromTreats and stat.Modifiers.BondFromTreats.Value) or 1
+                if bftMult < 1 then bftMult = 1 end
+                local bondPerTreat = 10 * bftMult
 
                 for r = 1, 10 do
                     for c = 1, 5 do
                         if not cfg.toys.autolevelhive then break end
-                        local targetLvl = targets[c][r]
+                        stat = ClientStat:Get()
+                        local hc = stat and stat.Honeycomb
+                        local cellData = hc and hc["x" .. c] and hc["x" .. c]["y" .. r]
 
-                        while cfg.toys.autolevelhive do
-                            stat = ClientStat:Get()
-                            hc = stat and stat.Honeycomb
-                            local cellData = hc and hc["x" .. c] and hc["x" .. c]["y" .. r]
+                        if cellData and cellData.Type and cellData.Type ~= "Empty" then
+                            local curLvl = cellData.Level or 1
+                            local stepBond = LevelBonds[curLvl]
+                            if stepBond then
+                                local rawBond = cellData.Bond or 0
+                                -- Учитываем, хранит ли игра накопительный Bond или опыт текущего уровня
+                                local curStepBond = (rawBond >= CumBond[curLvl] and CumBond[curLvl] > 0) and (rawBond - CumBond[curLvl]) or rawBond
+                                local missingBond = math.max(0, stepBond - curStepBond)
 
-                            if not cellData or not cellData.Type or cellData.Type == "Empty" then break end
-                            if (cellData.Level or 1) >= targetLvl then break end
+                                if missingBond > 0 then
+                                    local treatsNeeded = math.ceil(missingBond / bondPerTreat)
+                                    local haveTreats = (stat.Eggs and stat.Eggs.Treat) or 0
 
-                            local curBond = cellData.Bond or 0
-                            local reqBond = cellData.NextLevelBond or 100
-                            local missingBond = math.max(10, reqBond - curBond)
-                            local treatsNeeded = math.clamp(math.ceil(missingBond / 10), 1, 50000)
+                                    if haveTreats < treatsNeeded then
+                                        local toBuy = treatsNeeded - haveTreats
+                                        local cost = toBuy * 10000
+                                        if (stat.Honey or 0) >= cost then
+                                            pcall(function()
+                                                BuyEv:InvokeServer("Purchase", {
+                                                    Type = "Treat",
+                                                    Amount = toBuy,
+                                                    Category = "Eggs"
+                                                })
+                                            end)
+                                            task.wait(0.35)
+                                        else
+                                            cfg.toys.autolevelhive = false
+                                            break
+                                        end
+                                    end
 
-                            local haveTreats = (stat.Eggs and stat.Eggs.Treat) or 0
-                            if haveTreats < treatsNeeded then
-                                local toBuy = treatsNeeded - haveTreats
-                                local cost = toBuy * 10000
-                                if (stat.Honey or 0) >= cost then
+                                    -- Скармливаем всю партию печенья за 1 запрос
                                     pcall(function()
-                                        BuyEv:InvokeServer("Purchase", {
-                                            Type = "Treat",
-                                            Amount = toBuy,
-                                            Category = "Eggs"
-                                        })
+                                        FeedEv:InvokeServer(c, r, "Treat", treatsNeeded, false)
                                     end)
-                                    task.wait(0.3)
-                                else
-                                    cfg.toys.autolevelhive = false
-                                    break
+                                    task.wait(0.35)
                                 end
                             end
-
-                            pcall(function()
-                                FeedEv:InvokeServer(c, r, "Treat", treatsNeeded, false)
-                            end)
-                            task.wait(0.35)
                         end
                     end
                     if not cfg.toys.autolevelhive then break end
@@ -65718,9 +65731,7 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
         else
             threads:Cancel("autolevel_hive_loop")
         end
-    end, "toys", "autolevelhive", { Tooltip = "Запоминает уровень каждого из 50 слотов и апает на +1 только печеньем (Treat)" })
-
-    LevelFolder.Toggle(true, true)
+    end, "toys", "autolevelhive", { Tooltip = "Точный расчёт печенья (1-20 ур.) с учётом бонуса Puppy Bee и амулетов" })
 
                 local conversionsSlider = nil
 				local whitelistDropdown = nil
