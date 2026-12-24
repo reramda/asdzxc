@@ -433,7 +433,7 @@ local cfg = {
 		bqdel2 = false,
 		bqdelconf = false,
 		realpot = false,
-	},м
+	},
 	planters = {
 		enabled = false,
 		method = "Manual",
