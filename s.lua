@@ -1,4 +1,4 @@
--- discord.gg/syncrypt
+-- https://discord.gg/QqqJxkT9p
 
 if _G.loading then return end
 _G.loading = true
@@ -433,7 +433,7 @@ local cfg = {
 		bqdel2 = false,
 		bqdelconf = false,
 		realpot = false,
-	},
+	},м
 	planters = {
 		enabled = false,
 		method = "Manual",
@@ -65409,6 +65409,7 @@ which bees and get all 3 targets if
 				local Materials = toys.AddFolder("Materials")
 				local Stickers = toys.AddFolder("Stickers")
 				      local CraftFolder = toys.AddFolder("Auto-Craft & Item Goal", true)
+					   local LevelFolder = toys.AddFolder("Auto-Level Hive (+1 Lvl)", true)
     local CraftRecipes = {
         "RedExtract", "BlueExtract", "Enzymes", "Oil", "Glue",
         "Glitter", "TropicalDrink", "StarJelly", "PurplePotion",
@@ -65630,6 +65631,96 @@ Mk("UICorner", GoBtn, {CornerRadius=UDim.new(0,4)}) Strk(GoBtn)
     end)
 
     CraftFolder.Toggle(true, true)
+                 LevelFolder.AddSwitch("Прокачать все 50 слотов на +1 ур.", function(enabled)
+        cfg.toys.autolevelhive = enabled
+        if enabled then
+            threads:Add("autolevel_hive_loop", function()
+                local P = game:GetService("Players")
+                local RS = game:GetService("ReplicatedStorage")
+                local LP = P.LocalPlayer
+                local ClientStat = require(RS:WaitForChild("ClientStatCache"))
+                local FeedEv = RS:WaitForChild("Events"):WaitForChild("ConstructHiveCellFromEgg")
+                local BuyEv = RS:WaitForChild("Events"):WaitForChild("ItemPackageEvent")
+
+                local myHive = nil
+                for _, h in ipairs(workspace.Honeycombs:GetChildren()) do
+                    if h:FindFirstChild("Owner") and h.Owner.Value == LP then
+                        myHive = h
+                        break
+                    end
+                end
+
+                if not myHive then
+                    cfg.toys.autolevelhive = false
+                    return
+                end
+
+                local targets = {}
+                local stat = ClientStat:Get()
+                local hc = stat and stat.Honeycomb
+                for c = 1, 5 do
+                    targets[c] = {}
+                    for r = 1, 10 do
+                        local cellData = hc and hc["x" .. c] and hc["x" .. c]["y" .. r]
+                        local curLvl = (cellData and cellData.Level) or 1
+                        targets[c][r] = curLvl + 1
+                    end
+                end
+
+                for r = 1, 10 do
+                    for c = 1, 5 do
+                        if not cfg.toys.autolevelhive then break end
+                        local targetLvl = targets[c][r]
+
+                        while cfg.toys.autolevelhive do
+                            stat = ClientStat:Get()
+                            hc = stat and stat.Honeycomb
+                            local cellData = hc and hc["x" .. c] and hc["x" .. c]["y" .. r]
+
+                            if not cellData or not cellData.Type or cellData.Type == "Empty" then break end
+                            if (cellData.Level or 1) >= targetLvl then break end
+
+                            local curBond = cellData.Bond or 0
+                            local reqBond = cellData.NextLevelBond or 100
+                            local missingBond = math.max(10, reqBond - curBond)
+                            local treatsNeeded = math.clamp(math.ceil(missingBond / 10), 1, 50000)
+
+                            local haveTreats = (stat.Eggs and stat.Eggs.Treat) or 0
+                            if haveTreats < treatsNeeded then
+                                local toBuy = treatsNeeded - haveTreats
+                                local cost = toBuy * 10000
+                                if (stat.Honey or 0) >= cost then
+                                    pcall(function()
+                                        BuyEv:InvokeServer("Purchase", {
+                                            Type = "Treat",
+                                            Amount = toBuy,
+                                            Category = "Eggs"
+                                        })
+                                    end)
+                                    task.wait(0.3)
+                                else
+                                    cfg.toys.autolevelhive = false
+                                    break
+                                end
+                            end
+
+                            pcall(function()
+                                FeedEv:InvokeServer(c, r, "Treat", treatsNeeded, false)
+                            end)
+                            task.wait(0.35)
+                        end
+                    end
+                    if not cfg.toys.autolevelhive then break end
+                end
+
+                cfg.toys.autolevelhive = false
+            end)
+        else
+            threads:Cancel("autolevel_hive_loop")
+        end
+    end, "toys", "autolevelhive", { Tooltip = "Запоминает уровень каждого из 50 слотов и апает на +1 только печеньем (Treat)" })
+
+    LevelFolder.Toggle(true, true)
 
                 local conversionsSlider = nil
 				local whitelistDropdown = nil
