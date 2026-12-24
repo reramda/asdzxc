@@ -64250,6 +64250,156 @@ do
 				Puffshrooms = farming.AddFolder("Puffshrooms", true)
 				followFolder = farming.AddFolder("Follow Player", true)
 				Badges = farming.AddFolder("Badges", true)
+				    local LootFolder = farming.AddFolder("World Loot & Broken Drive", true)
+    local isLootingWorld = false
+
+    local function WalkToAtlasSpeed(targetPos)
+        local P = game:GetService("Players")
+        local LP = P.LocalPlayer
+        local char = LP.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hrp or not hum then return false end
+
+        local startTime = os.clock()
+        local stuckTimer = 0
+        local lastPos = hrp.Position
+
+        while isLootingWorld and char and char.Parent and hrp and hum and hum.Health > 0 do
+            -- Применяем актуальную скорость ходьбы из настроек Atlas
+            local atlasSpeed = (cfg and cfg.vars and cfg.vars.walkspeed) or 45
+            hum.WalkSpeed = atlasSpeed
+
+            local flatDist = (Vector3.new(targetPos.X, 0, targetPos.Z) - Vector3.new(hrp.Position.X, 0, hrp.Position.Z)).Magnitude
+            local totalDist = (targetPos - hrp.Position).Magnitude
+
+            -- Если дошли до цели — выходим
+            if totalDist < 4.5 or (flatDist < 3.5 and math.abs(targetPos.Y - hrp.Position.Y) < 7) then
+                return true
+            end
+
+            -- Таймаут 15 секунд на одну труднодоступную точку, чтобы не застрять навсегда
+            if os.clock() - startTime > 15 then
+                return false
+            end
+
+            hum:MoveTo(targetPos)
+
+            -- Проверка на упор в стену/ступеньку: если стоим на месте больше 0.35 сек или цель выше — прыгаем
+            if (hrp.Position - lastPos).Magnitude < 0.4 then
+                stuckTimer = stuckTimer + 0.1
+                if stuckTimer >= 0.35 then
+                    hum.Jump = true
+                    stuckTimer = 0
+                end
+            else
+                stuckTimer = 0
+            end
+
+            if targetPos.Y - hrp.Position.Y > 2.5 and flatDist < 12 then
+                hum.Jump = true
+            end
+
+            lastPos = hrp.Position
+            task.wait(0.1)
+        end
+        return false
+    end
+
+    LootFolder.AddButton("Дойти пешком до Broken Drive (RBC)", function()
+        if isLootingWorld then isLootingWorld = false return end
+        isLootingWorld = true
+
+        task.spawn(function()
+            local targetPos = nil
+            local targetObj = nil
+
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                local n = obj.Name:lower()
+                if (n:find("brokendrive") or n:find("broken drive") or n:find("glitcheddrive") or n:find("drive")) and (obj:IsA("BasePart") or obj:IsA("Model")) then
+                    local pos = obj:IsA("Model") and (obj.PrimaryPart and obj.PrimaryPart.Position or obj:GetPivot().Position) or obj.Position
+                    if pos.Y > -50 and pos.Y < 500 then
+                        targetPos = pos
+                        targetObj = obj
+                        break
+                    end
+                end
+            end
+
+            -- Если Broken Drive не найден по имени, идём к его точке спавна за Robo Pass Dispenser (зона 30 пчёл)
+            if not targetPos then
+                targetPos = Vector3.new(-356, 178, 378)
+            end
+
+            if WalkToAtlasSpeed(targetPos) and targetObj then
+                task.wait(0.25)
+                local cd = targetObj:FindFirstChildOfClass("ClickDetector") or targetObj:FindFirstChildWhichIsA("ClickDetector", true)
+                if cd and fireclickdetector then fireclickdetector(cd) end
+                local pp = targetObj:FindFirstChildOfClass("ProximityPrompt") or targetObj:FindFirstChildWhichIsA("ProximityPrompt", true)
+                if pp and fireproximityprompt then fireproximityprompt(pp) end
+            end
+
+            isLootingWorld = false
+        end)
+    end, 96)
+
+    LootFolder.AddButton("Обойти пешком и собрать все награды", function()
+        if isLootingWorld then isLootingWorld = false return end
+        isLootingWorld = true
+
+        task.spawn(function()
+            local P = game:GetService("Players")
+            local LP = P.LocalPlayer
+            local char = LP.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if not hrp then isLootingWorld = false return end
+
+            local savedPos = hrp.Position
+            local targets = {}
+
+            local collectibles = workspace:FindFirstChild("Collectibles")
+            if collectibles then
+                for _, tok in ipairs(collectibles:GetChildren()) do
+                    if tok:IsA("BasePart") and tok.Transparency < 0.9 and tok.Position.Y > -50 and tok.Position.Y < 450 then
+                        table.insert(targets, { pos = tok.Position, obj = tok })
+                    end
+                end
+            end
+
+            local stickers = workspace:FindFirstChild("HiddenStickers")
+            if stickers then
+                for _, st in ipairs(stickers:GetChildren()) do
+                    if st:IsA("BasePart") and st.Transparency < 0.9 then
+                        table.insert(targets, { pos = st.Position, obj = st })
+                    end
+                end
+            end
+
+            while #targets > 0 and isLootingWorld do
+                local curPos = hrp.Position
+                table.sort(targets, function(a, b)
+                    return (a.pos - curPos).Magnitude < (b.pos - curPos).Magnitude
+                end)
+
+                local nextItem = table.remove(targets, 1)
+                if nextItem and nextItem.obj and nextItem.obj.Parent and nextItem.obj.Transparency < 0.9 then
+                    if WalkToAtlasSpeed(nextItem.pos) then
+                        task.wait(0.2)
+                        local cd = nextItem.obj:FindFirstChildOfClass("ClickDetector")
+                        if cd and fireclickdetector then fireclickdetector(cd) end
+                    end
+                end
+            end
+
+            if isLootingWorld then
+                WalkToAtlasSpeed(savedPos)
+            end
+            isLootingWorld = false
+        end)
+    end, 96)
+
+    LootFolder.Toggle(true, true)
+
 
 				controls.Field = Farming.AddDropdown("Field", availableFields, true, function(n, l)
 					if l ~= n and threads:Get("Autofarm") then
