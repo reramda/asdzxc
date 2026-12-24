@@ -64372,7 +64372,7 @@ do
             end
 
             if WalkToAtlasSpeed(targetPos) and targetObj then
-                task.wait(0.25)ы
+                task.wait(0.25)
                 local cd = targetObj:FindFirstChildOfClass("ClickDetector") or targetObj:FindFirstChildWhichIsA("ClickDetector", true)
                 if cd and fireclickdetector then fireclickdetector(cd) end
                 local pp = targetObj:FindFirstChildOfClass("ProximityPrompt") or targetObj:FindFirstChildWhichIsA("ProximityPrompt", true)
